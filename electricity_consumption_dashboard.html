@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Electricity Consumption Dashboard</title>
+<style>
+*{box-sizing:border-box;font-family:Arial,sans-serif}body{margin:0;background:#f3f6fb;color:#243247}header{background:#142d4e;color:white;padding:22px max(5%,calc((100% - 1100px)/2))}header h1{margin:0}header p{color:#d8e4f2;margin:7px 0 0}main{max-width:1100px;margin:24px auto;padding:0 16px}.cards,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}.card,.panel{background:white;padding:18px;border-radius:12px;margin-bottom:18px;box-shadow:0 3px 12px #0001}.card small{color:#718096}.metric{font-size:28px;color:#1769aa;font-weight:bold;margin-top:8px}label{font-size:13px;font-weight:bold}input,select{width:100%;padding:11px;margin:7px 0 12px;border:1px solid #d5deea;border-radius:7px}button{background:#1769aa;color:white;border:0;border-radius:7px;padding:10px 14px;margin:3px;cursor:pointer}.secondary{background:#64748b}.edit{background:#c18321}.delete{background:#d94343}table{width:100%;border-collapse:collapse;min-width:540px}td,th{text-align:left;padding:11px;border-bottom:1px solid #e4eaf1}th{background:#edf3f9}.tablewrap{overflow-x:auto}.result{padding:13px;background:#edf5ff;border-radius:8px;margin-top:12px}.alert{background:#fff0e8;color:#ad4218}.success{background:#e8f7ed;color:#247a43}canvas{width:100%;height:230px;display:block}.hint{font-size:12px;color:#718096}.status{font-size:13px;margin-top:8px;color:#b8f2c8}footer{text-align:center;padding:20px;color:#718096}
+</style></head><body><header><h1>⚡ Electricity Consumption Dashboard</h1><p>Electricity Consumption Record and Analysis System</p><div class="status" id="status">Ready · Data saved in this browser</div></header><main>
+<h2>Dashboard Overview</h2><section class="cards"><div class="card"><small>TOTAL CONSUMERS</small><div class="metric" id="count">0</div></div><div class="card"><small>TOTAL UNITS</small><div class="metric" id="total">0</div></div><div class="card"><small>AVERAGE CONSUMPTION</small><div class="metric" id="average">0</div></div></section>
+<section class="panel"><h2 id="formTitle">Add Consumer</h2><form id="form"><div class="grid"><div><label>Consumer ID</label><input id="id" type="number" min="1" step="1" required></div><div><label>Consumer Name</label><input id="name" maxlength="49" required></div><div><label>Residential Address</label><input id="address" maxlength="99" placeholder="House no., street, area, city" required></div><div><label>Units Consumed</label><input id="units" type="number" min="0" step="0.01" required></div></div><button id="submitBtn">Add Consumer</button><button type="button" class="secondary" onclick="resetForm()">Clear</button></form></section>
+<section class="panel"><h2>Select / Search Consumer</h2><div class="grid"><div><label>Consumer ID or Name</label><input id="search" placeholder="Enter ID or name"></div><div style="align-self:end"><button onclick="selectConsumer()">Select Consumer</button><button class="secondary" onclick="showAll()">Display All</button></div></div><div id="selected" class="result">Search for a consumer to view details.</div></section>
+<section class="panel"><h2>Consumer Records</h2><div class="grid"><div><label>Filter by Units</label><select id="unitFilter" onchange="display()"><option value="all">All Consumers</option><option value="within">200 Units or Less</option><option value="above">Greater Than 200 Units</option></select></div><div><label>Sort By</label><select id="sortBy" onchange="display()"><option value="id">Consumer ID</option><option value="name">Consumer Name</option><option value="units">Units Consumed</option></select></div><div><label>Sort Order</label><select id="sortOrder" onchange="display()"><option value="asc">Ascending</option><option value="desc">Descending</option></select></div></div><div class="tablewrap"><table><thead><tr><th>ID</th><th>Name</th><th>Residential Address</th><th>Units</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section class="panel"><h2>Monthly Consumption Chart</h2><div class="grid"><div><label>Month</label><select id="month"><option>January</option><option>February</option><option>March</option><option>April</option><option>May</option><option>June</option><option>July</option><option>August</option><option>September</option><option>October</option><option>November</option><option>December</option></select></div><div><label>Units Consumed</label><input id="monthUnits" type="number" min="0" step="0.01"></div></div><button onclick="addMonth()">Save Monthly Reading</button><canvas id="chart"></canvas><p class="hint">All records and monthly readings are stored locally in this browser.</p></section>
+<section class="panel"><h2>Electricity Bill Calculator</h2><div class="grid"><div><label>Units Consumed</label><input id="billUnits" type="number" min="0" step="0.01"></div><div><label>Rate per Unit (₹)</label><input id="rate" type="number" min="0" step="0.01" value="5"></div></div><button onclick="calculateBill()">Calculate Bill</button><div id="billResult" class="result">Estimated bill appears here.</div><p class="hint">Flat-rate estimate only; actual tariffs may include slabs and extra charges.</p></section>
+<section class="panel"><h2>High Consumption Alert</h2><label>Usage Limit (Units)</label><input id="limit" type="number" min="0" value="300"><button onclick="checkAlert()">Check Alert</button><div id="alertBox" class="result">Alert appears here.</div></section></main><footer>Electricity Consumption Dashboard</footer>
+
+<script>
+const STORE_KEY='electricityConsumers', MONTH_KEY='electricityMonthly';
+let consumers=JSON.parse(localStorage.getItem(STORE_KEY)||'[]'), editing=null;
+let monthly=JSON.parse(localStorage.getItem(MONTH_KEY)||'{}');
+function save(){localStorage.setItem(STORE_KEY,JSON.stringify(consumers));}
+function refresh(){
+  consumers=JSON.parse(localStorage.getItem(STORE_KEY)||'[]');
+  const total=consumers.reduce((s,c)=>s+Number(c.units),0);
+  document.getElementById('count').textContent=consumers.length;
+  document.getElementById('total').textContent=total.toFixed(2);
+  document.getElementById('average').textContent=(consumers.length?total/consumers.length:0).toFixed(2);
+  document.getElementById('status').textContent='Ready · Data saved in this browser';
+  display(); checkAlert();
+}
+document.getElementById('form').addEventListener('submit',e=>{
+  e.preventDefault();
+  const data={id:Number(document.getElementById('id').value),name:document.getElementById('name').value.trim(),address:document.getElementById('address').value.trim(),units:Number(document.getElementById('units').value)};
+  if(!Number.isInteger(data.id)||data.id<1||!data.name||!data.address||!Number.isFinite(data.units)||data.units<0){alert('Enter valid ID, name, address and units');return;}
+  if(consumers.some(c=>c.id===data.id&&c.id!==editing)){alert('Consumer ID already exists');return;}
+  if(editing!==null){consumers=consumers.map(c=>c.id===editing?data:c);}
+  else consumers.push(data);
+  save();resetForm();refresh();alert(editing===null?'Record added successfully':'Record updated successfully');
+});
+function display(){
+ const body=document.getElementById('rows');body.replaceChildren();
+ const key=document.getElementById('sortBy').value,order=document.getElementById('sortOrder').value,filter=document.getElementById('unitFilter').value;
+ [...consumers].filter(c=>filter==='all'||(filter==='within'?Number(c.units)<=200:Number(c.units)>200))
+ .sort((a,b)=>{const v=key==='name'?a.name.localeCompare(b.name):a[key]-b[key];return order==='asc'?v:-v;})
+ .forEach(c=>{
+   const tr=document.createElement('tr');
+   [c.id,c.name,c.address,c.units.toFixed(2)].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td);});
+   const td=document.createElement('td'),ed=document.createElement('button');ed.textContent='Edit';ed.className='edit';ed.onclick=()=>editRecord(c.id);
+   const del=document.createElement('button');del.textContent='Delete';del.className='delete';del.onclick=()=>deleteRecord(c.id);
+   td.append(ed,del);tr.appendChild(td);body.appendChild(tr);
+ });
+ if(!body.children.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=5;td.textContent='No consumer records yet.';tr.appendChild(td);body.appendChild(tr);}
+}
+function editRecord(id){
+ const c=consumers.find(x=>x.id===id);if(!c)return;
+ document.getElementById('id').value=c.id;document.getElementById('name').value=c.name;
+ document.getElementById('address').value=c.address;document.getElementById('units').value=c.units;
+ editing=id;document.getElementById('formTitle').textContent='Update Consumer';
+ document.getElementById('submitBtn').textContent='Update Record';scrollTo({top:0,behavior:'smooth'});
+}
+function resetForm(){document.getElementById('form').reset();editing=null;document.getElementById('formTitle').textContent='Add Consumer';document.getElementById('submitBtn').textContent='Add Consumer';}
+function deleteRecord(id){if(!confirm('Delete this consumer?'))return;consumers=consumers.filter(c=>c.id!==id);save();refresh();}
+function selectConsumer(){
+ const q=document.getElementById('search').value.trim().toLowerCase(),c=consumers.find(x=>String(x.id)===q||x.name.toLowerCase()===q),box=document.getElementById('selected');
+ box.className='result'+(c?'':' alert');box.textContent=c?`ID: ${c.id} | Name: ${c.name} | Address: ${c.address} | Units: ${c.units.toFixed(2)}`:'Consumer not found';
+}
+function showAll(){document.getElementById('search').value='';document.getElementById('selected').textContent=`Displaying all ${consumers.length} records`;display();}
+function addMonth(){
+ const m=document.getElementById('month').value,v=document.getElementById('monthUnits').value,n=Number(v);
+ if(v===''||!Number.isFinite(n)||n<0){alert('Enter valid monthly units');return;}
+ monthly[m]=n;localStorage.setItem(MONTH_KEY,JSON.stringify(monthly));document.getElementById('monthUnits').value='';drawChart();alert('Monthly reading saved');
+}
+function drawChart(){
+ const c=document.getElementById('chart'),ctx=c.getContext('2d'),w=c.clientWidth||600,h=230,r=window.devicePixelRatio||1;
+ c.width=w*r;c.height=h*r;ctx.setTransform(r,0,0,r,0,0);ctx.clearRect(0,0,w,h);
+ const ms=['January','February','March','April','May','June','July','August','September','October','November','December'],vs=ms.map(m=>monthly[m]||0),max=Math.max(...vs,10),gap=(w-42)/12,bottom=190;
+ ctx.strokeStyle='#cbd5e1';ctx.beginPath();ctx.moveTo(25,12);ctx.lineTo(25,bottom);ctx.lineTo(w-4,bottom);ctx.stroke();
+ ms.forEach((m,i)=>{const bh=vs[i]/max*150,x=29+i*gap;ctx.fillStyle='#2478bd';ctx.fillRect(x,bottom-bh,gap*.55,bh);ctx.fillStyle='#526174';ctx.font='10px Arial';ctx.textAlign='center';ctx.fillText(m.slice(0,3),x+gap*.27,215);});
+}
+function calculateBill(){
+ const u=document.getElementById('billUnits').value,r=document.getElementById('rate').value,a=Number(u),b=Number(r);
+ if(u===''||r===''||!Number.isFinite(a)||!Number.isFinite(b)||a<0||b<0){alert('Enter valid values');return;}
+ document.getElementById('billResult').textContent='Estimated Electricity Bill: ₹'+(a*b).toFixed(2);
+}
+function checkAlert(){
+ const raw=document.getElementById('limit').value,n=Number(raw),box=document.getElementById('alertBox');
+ if(raw===''||!Number.isFinite(n)||n<0){box.className='result alert';box.textContent='Enter a valid limit';return;}
+ const high=consumers.filter(c=>c.units>n);box.className='result '+(high.length?'alert':'success');
+ box.textContent=high.length?'High consumption: '+high.map(c=>c.name+' ('+c.units+' units)').join(', '):'No consumer crossed the usage limit';
+}
+window.addEventListener('resize',drawChart);refresh();drawChart();
+</script></body></html>
